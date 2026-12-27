@@ -6,7 +6,9 @@ import csv
 import io
 import shutil
 import zipfile
+import zlib
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -323,12 +325,17 @@ class ExportResult:
             raise RitisError(f"Expected one {kind} file in the export, found {len(found)}")
         return found[0]
 
+    @contextmanager
+    def _open_member(self, member: str) -> Iterator[IO[bytes]]:
+        try:
+            with self._archive.open(member) as raw:
+                yield raw
+        except (zipfile.BadZipFile, EOFError, zlib.error) as error:
+            raise RitisError(f"{member} in the export is damaged") from error
+
     def _rows(self, member: str) -> Iterator[dict[str, str]]:
-        with self._archive.open(member) as raw, io.TextIOWrapper(raw, "utf-8-sig", newline="") as text:
-            try:
-                yield from csv.DictReader(text)
-            except zipfile.BadZipFile as error:
-                raise RitisError(f"{member} in the export is damaged") from error
+        with self._open_member(member) as raw, io.TextIOWrapper(raw, "utf-8-sig", newline="") as text:
+            yield from csv.DictReader(text)
 
     def _read_frame(self, member: str) -> pd.DataFrame:
         try:
@@ -337,7 +344,7 @@ class ExportResult:
             raise ImportError(
                 "Install pandas to use to_dataframe(): pip install 'ritis-client[pandas]'"
             ) from error
-        with self._archive.open(member) as raw:
+        with self._open_member(member) as raw:
             return pd.read_csv(
                 raw,
                 encoding="utf-8-sig",

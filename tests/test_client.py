@@ -346,3 +346,30 @@ def test_malformed_data_raises_a_library_error(ritis, client):
         client.search_segments(state="PA")
     with pytest.raises(RitisError, match="info"):
         client.info()
+
+
+@pytest.mark.parametrize("reply", [{}, status(["RUNNING"]), status("RUNNING", "bad"), status("RUNNING", {})])
+def test_invalid_status_stops_polling_and_keeps_ids(ritis, client, reply):
+    ritis.reply(SUBMITTED).reply(reply)
+    job = client.submit_export(IDS, "2026-01-01", "2026-01-02")
+    with pytest.raises(RitisError, match="jobs/status") as caught:
+        job.wait()
+    assert (caught.value.job_id, caught.value.job_uuid) == (job.id, job.uuid)
+    assert not ritis.sleeps
+
+
+def test_job_status_error_keeps_ids(ritis, client):
+    ritis.reply(SUBMITTED).reply("missing", 404)
+    job = client.submit_export(IDS, "2026-01-01", "2026-01-02")
+    with pytest.raises(RitisError) as caught:
+        job.status()
+    assert (caught.value.job_id, caught.value.job_uuid) == (job.id, job.uuid)
+
+
+def test_wait_does_not_start_another_request_at_the_deadline(ritis, client):
+    ritis.reply(status("RUNNING")).reply(status("SUCCEEDED"))
+    with pytest.raises(JobTimeoutError) as caught:
+        client.wait_for_job("job-1", timeout=10)
+    assert caught.value.job_id == "job-1"
+    assert len(ritis.requests) == 1
+    assert ritis.now == 10

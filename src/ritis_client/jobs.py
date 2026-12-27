@@ -24,7 +24,11 @@ class Job(Generic[ResultT]):
 
     def status(self) -> JobStatus:
         """Read the current status. This uses one request."""
-        return self._client.job_status(self.id)
+        try:
+            return self._client.job_status(self.id)
+        except RitisError as error:
+            error.job_uuid = self.uuid
+            raise
 
     def wait(self, timeout: float = 3600, poll_interval: float = 40) -> Job[ResultT]:
         """Wait until the job succeeds.

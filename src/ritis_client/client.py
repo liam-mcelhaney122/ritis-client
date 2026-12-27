@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import math
 import os
 import re
 import tempfile
@@ -446,11 +447,23 @@ class PDAClient:
 
     def job_status(self, job_id: str) -> JobStatus:
         """Read the status of a job. This uses the job id, not the UUID."""
-        data = self._json("GET", "jobs/status", dict, params={"jobId": job_id})
+        try:
+            data = self._json("GET", "jobs/status", dict, params={"jobId": job_id})
+            state = data.get("state")
+            value = data.get("progress")
+            try:
+                progress = 0.0 if value is None or value == "" else float(value)
+            except (TypeError, ValueError, OverflowError):
+                raise RitisError("jobs/status returned invalid progress") from None
+            if not isinstance(state, str) or not state.strip() or not math.isfinite(progress):
+                raise RitisError("jobs/status returned data in an unexpected format")
+        except RitisError as error:
+            error.job_id = job_id
+            raise
         return JobStatus(
             id=data.get("id") or job_id,
-            state=data.get("state") or "",
-            progress=float(data.get("progress") or 0),
+            state=state,
+            progress=progress,
             start_time=data.get("startTime"),
             end_time=data.get("endTime"),
         )
@@ -461,16 +474,22 @@ class PDAClient:
         Retries of a failed status check can add some minutes to the timeout.
         """
         deadline = time.monotonic() + timeout
+        status = self.job_status(job_id)
         while True:
-            status = self.job_status(job_id)
             if status.succeeded:
                 return status
             if status.failed:
                 raise JobFailedError(job_id, status.state)
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise JobTimeoutError(f"Job {job_id} did not finish in {timeout:.0f} seconds")
+                break
             time.sleep(min(poll_interval, remaining))
+            if time.monotonic() >= deadline:
+                break
+            status = self.job_status(job_id)
+        error = JobTimeoutError(f"Job {job_id} did not finish in {timeout:.0f} seconds")
+        error.job_id = job_id
+        raise error
 
     # Requests
 
