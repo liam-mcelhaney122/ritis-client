@@ -54,3 +54,13 @@ def test_an_interrupted_download_raises_without_the_key(ritis, client, monkeypat
         client.export_results("some-uuid")
     assert "secret" not in str(caught.value)
     assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize("frame", [False, True])
+def test_corrupt_readings_raise_a_library_error(export_zip, frame):
+    damaged = export_zip.replace(b"55.5", b"66.6")
+    with ExportResult(io.BytesIO(damaged)) as result, pytest.raises(RitisError, match="damaged"):
+        if frame:
+            result.to_dataframe()
+        else:
+            list(result.readings())
