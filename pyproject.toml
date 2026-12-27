@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ritis-client"
+version = "0.1.0"
+description = "Unofficial Python client for the RITIS Probe Data Analytics (PDA) API"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["ritis", "traffic", "probe data", "inrix", "tmc", "transportation"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
+dependencies = ["requests>=2.28"]
+
+[project.urls]
+Repository = "https://github.com/liam-mcelhaney122/ritis-client"
+Issues = "https://github.com/liam-mcelhaney122/ritis-client/issues"
+
+[project.optional-dependencies]
+pandas = ["pandas>=2.0"]
+
+[dependency-groups]
+dev = ["mypy", "pandas>=2.0", "pandas-stubs", "pytest", "ruff", "types-requests"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ritis_client"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RET"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
